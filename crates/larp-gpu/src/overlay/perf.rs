@@ -585,10 +585,14 @@ mod sampler {
         }
     }
 
+    fn display_width(s: &str) -> u16 {
+        s.chars().map(|c| if (c as u32) >= 0x80 { 2u16 } else { 1u16 }).sum()
+    }
+
     /// A span that ends at the panel's right edge.
     fn right(text: impl Into<String>, tone: Tone) -> Span {
         let text = text.into();
-        span(COLUMNS.saturating_sub(text.chars().count() as u16), text, tone)
+        span(COLUMNS.saturating_sub(display_width(&text)), text, tone)
     }
 
     /// A row of a label at the left and its value at the right.
@@ -616,13 +620,32 @@ mod sampler {
         let used = gb(used);
         let usage = match target.map(gb) {
             Some(target) => {
-                // Keep both figures within four columns, even on cards over 99 GB.
+                // Keep both figures compact within COLUMNS (30).
                 let precision = usize::from(used.max(target) < 99.95);
-                format!("used {used:.precision$}  target {target:.precision$} GB")
+                format!("已用 {used:.precision$} 目标 {target:.precision$} GB")
             }
-            None => format!("used {used:.1} GB"),
+            None => format!("已用 {used:.1} GB"),
         };
-        [line("VRAM", usage, tone), line("DXGI budget", format!("{:.1} GB", gb(budget)), Tone::Value)]
+        [line("显存", usage, tone), line("DXGI 预算", format!("{:.1} GB", gb(budget)), Tone::Value)]
+    }
+
+    fn pool_name_zh(pool: Pool) -> &'static str {
+        match pool {
+            Pool::Streamed => "流式资源池",
+            Pool::Textures => "贴图缓冲",
+            Pool::Copies => "显存拷贝",
+            Pool::FedHeap => "图形堆",
+            Pool::Geometry => "几何模型",
+            Pool::RayTracing => "光线追踪",
+            Pool::Bind => "绑定缓冲",
+            Pool::FrameGen => "帧生成缓冲",
+            Pool::Sharpen => "锐化缓冲",
+            Pool::RayReconstruction => "光线重建",
+            Pool::Upload => "上传缓冲",
+            Pool::ReadBack => "回读缓冲",
+            Pool::Diagnostics => "诊断缓冲",
+            Pool::AliasPool => "复用池",
+        }
     }
 
     /// A size as the pools' rows give it: GB with a decimal from 1 GB on,
@@ -668,9 +691,9 @@ mod sampler {
         let unnamed_c = super::super::unnamed_rgb();
         let a = crate::hostmem::now();
         let mut parts: Vec<(&str, u64, [u8; 3])> =
-            a.largest(Place::Card).into_iter().map(|(p, bytes)| (p.name(), bytes, colour(p))).collect();
+            a.largest(Place::Card).into_iter().map(|(p, bytes)| (pool_name_zh(p), bytes, colour(p))).collect();
         if a.free[Place::Card as usize] > 0 {
-            parts.push(("heaps' free space", a.free[Place::Card as usize], free));
+            parts.push(("堆空闲空间", a.free[Place::Card as usize], free));
         }
         parts.sort_by_key(|&(_, bytes, _)| std::cmp::Reverse(bytes));
         let named = a.total(Place::Card);
@@ -685,12 +708,12 @@ mod sampler {
         rows.push(meter(stacked, Some(share(budget)), 4));
         if unnamed > 0 {
             let at = parts.iter().position(|p| p.1 < unnamed).unwrap_or(parts.len());
-            parts.insert(at, ("named by no pool", unnamed, unnamed_c));
+            parts.insert(at, ("其他显存", unnamed, unnamed_c));
         }
         let small: u64 = parts.iter().filter(|p| p.1 < ROW_LEAST).map(|p| p.1).sum();
         parts.retain(|p| p.1 >= ROW_LEAST);
         if small > 0 {
-            parts.push(("the smaller ones", small, other));
+            parts.push(("其余小项", small, other));
         }
         for (name, bytes, c) in parts {
             // The remainder's name in the panel's dim tone: its colour is
@@ -747,13 +770,13 @@ mod sampler {
             }
             let mut rows = vec![Row { band: Band::Head, spans: head }];
             if let Some([rw, rh, ow, oh]) = crate::dlss::dispatch_sizes() {
-                rows.push(line("Render", format!("{rw}x{rh} > {ow}x{oh}"), Tone::Value));
+                rows.push(line("渲染", format!("{rw}x{rh} > {ow}x{oh}"), Tone::Value));
             }
             if Size::of(self.toggles) == Size::Simple {
                 if let Some([one, _, _]) = super::frame_lows(self.minute.iter().copied()) {
-                    rows.push(line("1% low", rate_and_time(one), Tone::Value));
+                    rows.push(line("1% 低帧", rate_and_time(one), Tone::Value));
                 } else {
-                    rows.push(line("1% low", "-", Tone::Dim));
+                    rows.push(line("1% 低帧", "-", Tone::Dim));
                 }
                 return Panel { columns: COLUMNS, rows };
             }
@@ -780,29 +803,29 @@ mod sampler {
             // slowest thousandth of them, each as the mean of those
             // frames' times (at least one frame), and the longest.
             if let Some([one, tenth, longest]) = super::frame_lows(self.minute.iter().copied()) {
-                rows.push(line("1% low", rate_and_time(one), Tone::Value));
-                rows.push(line("0.1% low", rate_and_time(tenth), Tone::Value));
-                rows.push(line("longest", rate_and_time(longest), Tone::Dim));
+                rows.push(line("1% 低帧", rate_and_time(one), Tone::Value));
+                rows.push(line("0.1% 低帧", rate_and_time(tenth), Tone::Value));
+                rows.push(line("最长帧", rate_and_time(longest), Tone::Dim));
             } else {
-                for label in ["1% low", "0.1% low", "longest"] {
+                for label in ["1% 低帧", "0.1% 低帧", "最长帧"] {
                     rows.push(line(label, "-", Tone::Dim));
                 }
             }
             // The card's last second, from the frame line.
             let [busy, copied] = [&BUSY, &COPIED].map(|v| f32::from_bits(v.load(Ordering::Relaxed)));
             if !busy.is_nan() {
-                rows.push(line("GPU", format!("{busy:.0}%  {copied:.0} MB/frame"), Tone::Value));
+                rows.push(line("显卡", format!("{busy:.0}%  {copied:.0} MB/帧"), Tone::Value));
             }
             // The processors: this process's share of all of them, and the
             // whole PC's (near 100% the PC is the limit, not the card).
             if let Some((own, pc, busiest)) = super::cpu_percent() {
                 let tone = if pc >= 90.0 { Tone::Fixed } else { Tone::Value };
-                rows.push(line("CPU", format!("{own:.0}%  PC {pc:.0}%"), tone));
+                rows.push(line("CPU", format!("{own:.0}%  整机 {pc:.0}%"), tone));
                 if let Some(busiest) = busiest {
                     let tone = if busiest >= 90.0 { Tone::Fixed } else { Tone::Value };
-                    rows.push(line("busiest thread", format!("{busiest:.0}%"), tone));
+                    rows.push(line("最忙线程", format!("{busiest:.0}%"), tone));
                 } else {
-                    rows.push(line("busiest thread", "-", Tone::Dim));
+                    rows.push(line("最忙线程", "-", Tone::Dim));
                 }
             }
             // Memory: the process's private memory in the PC's physical
@@ -811,14 +834,14 @@ mod sampler {
             // (`crate::cardmem`) and the budget, then that memory by the
             // layer's pools ([`memory`]); and the PC's memory shared with
             // the card once it is used.
-            rows.push(line("RAM", format!("{:.1} GB", gb(crate::host::private_resident())), Tone::Value));
+            rows.push(line("内存", format!("{:.1} GB", gb(crate::host::private_resident())), Tone::Value));
             if let Some(g) = crate::host::host().and_then(|h| h.video_memory_groups()) {
                 let target = crate::cardmem::figures().map(|f| f.target());
                 rows.extend(vram_rows(g[0][1], target, g[0][0]));
                 memory(&mut rows, g[0][0], g[0][1]);
                 if g[1][1] >= 1 << 29 {
                     let tone = if g[1][1] > g[1][0] { Tone::Fixed } else { Tone::Value };
-                    rows.push(line("shared", format!("{:.1} / {:.1} GB", gb(g[1][1]), gb(g[1][0])), tone));
+                    rows.push(line("共享显存", format!("{:.1} / {:.1} GB", gb(g[1][1]), gb(g[1][0])), tone));
                 }
             }
             // Reflex 2 Frame Warp metrics (only shown in the expanded panel when enabled).
@@ -831,9 +854,9 @@ mod sampler {
             // made, those being made now and those queued behind them (the
             // queue's count holds both).
             let [made, loaded, making, waiting] = crate::pipeline::host_counts();
-            rows.push(line("pipelines", format!("{}", made + loaded), Tone::Value));
+            rows.push(line("已加载管线", format!("{}", made + loaded), Tone::Value));
             if waiting > 0 {
-                rows.push(line("compiling", format!("{making} now, {} queued", waiting.saturating_sub(making)), Tone::Fixed));
+                rows.push(line("正在编译", format!("{making} 进行中, {} 排队", waiting.saturating_sub(making)), Tone::Fixed));
             }
             Panel { columns: COLUMNS, rows }
         }
@@ -843,21 +866,21 @@ mod sampler {
     fn framewarp_rows(fw: crate::framewarp::OverlayStats) -> Vec<(&'static str, String, Tone)> {
         let mut out = Vec::with_capacity(2);
         if fw.missing_dll {
-            out.push(("frame warp", "no latewarp DLL".into(), Tone::Fixed));
+            out.push(("帧扭曲", "缺少 latewarp DLL".into(), Tone::Fixed));
             return out;
         }
         if !fw.trusted {
-            out.push(("frame warp", "calibrating".into(), Tone::Dim));
+            out.push(("帧扭曲", "校准中".into(), Tone::Dim));
             return out;
         }
         if fw.backend == 0 && fw.warped_frames == 0 {
-            out.push(("frame warp", "Reflex 2 ready".into(), Tone::Dim));
+            out.push(("帧扭曲", "Reflex 2 就绪".into(), Tone::Dim));
             return out;
         }
-        out.push(("frame warp", "Reflex 2".into(), Tone::Rgb(super::super::ok_rgb())));
-        out.push(("input age", format!("{:.1} ms", fw.age_ms), Tone::Value));
+        out.push(("帧扭曲", "Reflex 2".into(), Tone::Rgb(super::super::ok_rgb())));
+        out.push(("输入延迟", format!("{:.1} ms", fw.age_ms), Tone::Value));
         let gpu_ms = fw.gpu_us as f64 / 1000.0;
-        out.push(("warp gpu", format!("{gpu_ms:.2} ms  {:.1} deg", fw.warp_deg), Tone::Value));
+        out.push(("扭曲耗时", format!("{gpu_ms:.2} ms  {:.1} 度", fw.warp_deg), Tone::Value));
         out
     }
 

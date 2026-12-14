@@ -14,7 +14,7 @@ use crate::settings::{Opt, RUN_OUTPUT, ours};
 
 const START: u16 = VALUE_AT;
 const END: u16 = WHEN_AT - 3;
-const RESET: &str = "[Reset]";
+const RESET: &str = "[重置]";
 
 pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
     let value = edit.map_or(opt.wanted, pick);
@@ -30,10 +30,10 @@ pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
         spans: vec![
             span(
                 LABEL_AT,
-                opt.def.label,
+                "第一人称视场角",
                 if selected { Tone::Heading } else { Tone::Text },
             ),
-            span(21, opt.text(value), Tone::Value),
+            span(21, super::zh::value(&opt.text(value)), Tone::Value),
             span(
                 WHEN_AT,
                 RESET,
@@ -43,7 +43,7 @@ pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
                     Tone::Dim
                 },
             ),
-            span(WHEN_AT + 10, "now", Tone::Now),
+            span(WHEN_AT + 8, "立即生效", Tone::Now),
         ],
     }
 }

@@ -1,3 +1,15 @@
+# VODKA（简体中文汉化版）
+
+> **简体中文汉化说明**
+>
+> 本仓库是 [skuza-oss/vodka](https://github.com/skuza-oss/vodka) 的简体中文汉化分支（当前基于上游 **`v0.7.1`** 同步构建），在完整保留原版全部性能与特性及标准英文配置文件兼容性的基础上，新增了：
+> - **覆盖层中文字形渲染**：在 `larp-gpu` 中接入 Windows GDI 微软雅黑抗锯齿双宽字形渲染（零第三方依赖），解决原版纯 ASCII 点阵字库无法显示中文的问题。
+> - **F10 游戏内设置菜单全汉化**：完整汉化「画面」「进阶」「键位」全部 3 个页面、130+ 选项名称、选项值、生效提示与说明文字（`settings.ini` / `bindings.ini` 保持原版英文键名，可直接与上游配置互通）。
+> - **F9 实时性能面板全汉化**：完整汉化简洁/完整模式下的帧率、1%/0.1% 低帧、显卡/CPU 负载、显存池明细与管线编译状态。
+> - **预编译发布包**：Releases 页面提供免编译便携版压缩包（仅含开源构建产物 `vodka.exe`、`shader-replace` 与脚本，**不包含任何游戏文件及闭源 NVIDIA/AMD SDK 文件**；DLSS/Streamline/FSR/D3D12 运行时请通过自带脚本 `scripts/get-runtimes.ps1` 或启动器自行下载）。
+>
+> ---
+
 # VODKA
 
 **[💬 Join VODKA on Fluxer](https://fluxer.gg/KWtkSeP9)** · **[☕ Support on Ko-fi](https://ko-fi.com/skuza)**
